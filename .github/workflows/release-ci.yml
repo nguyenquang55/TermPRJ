@@ -1,0 +1,82 @@
+name: Release CI
+run-name: release ${{ inputs.releaseId }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      releaseId:
+        description: 'Mã Release ID từ Release Orchestrator'
+        required: true
+      gitRef:
+        description: 'Git Ref / Branch'
+        required: true
+      commitSha:
+        description: 'Full 40-character Commit SHA'
+        required: true
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: release-ci-${{ inputs.releaseId }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-push:
+    name: G1 Build & Push SalonBooking.Api
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout mã nguồn
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commitSha }}
+          fetch-depth: 0
+
+      - name: Trích xuất Commit SHA
+        id: vars
+        run: |
+          SHA="${{ inputs.commitSha }}"
+          echo "short_sha=${SHA:0:7}" >> "$GITHUB_OUTPUT"
+          echo "full_sha=${SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: "[CHK-BLD-01] Restore & Build Backend"
+        working-directory: SalonBooking/Backend
+        run: |
+          dotnet restore SalonBooking.Api.csproj
+          dotnet build SalonBooking.Api.csproj -c Release --no-restore
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Đăng nhập GitHub Container Registry (ghcr.io)
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: "[CHK-BLD-05] Build & Push Multi-Arch Image"
+        uses: docker/build-push-action@v6
+        with:
+          context: SalonBooking/Backend
+          file: SalonBooking/Backend/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          provenance: false
+          sbom: false
+          build-args: |
+            COMMIT_SHA=${{ steps.vars.outputs.full_sha }}
+          tags: |
+            ghcr.io/nguyenquang55/termprj/salonbooking/backend:${{ steps.vars.outputs.short_sha }}
+          labels: |
+            org.opencontainers.image.revision=${{ steps.vars.outputs.full_sha }}

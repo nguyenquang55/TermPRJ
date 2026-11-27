@@ -149,12 +149,21 @@ app.UseExceptionHandler(errApp =>
     });
 });
 
+app.Use(async (context, next) =>
+{
+    context.Response.Headers.TryAdd("X-Content-Type-Options", "nosniff");
+    context.Response.Headers.TryAdd("X-Frame-Options", "SAMEORIGIN");
+    await next();
+});
+
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
 
+var appRevision = Environment.GetEnvironmentVariable("APP_REVISION") ?? "unknown";
 app.MapGet("/", () => Results.Ok(new { status = "ok", service = "SalonBooking.Api" }));
 app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }));
+app.MapGet("/actuator/info", () => Results.Ok(new { app = new { revision = appRevision } }));
 app.MapControllers();
 
 app.Run();
