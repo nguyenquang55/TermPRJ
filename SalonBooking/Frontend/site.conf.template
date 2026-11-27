@@ -16,6 +16,24 @@ server {
         return 200 '{"status":"UP"}';
     }
 
+    location = /actuator/health {
+        access_log off;
+        default_type application/json;
+        return 200 '{"status":"UP"}';
+    }
+
+    location = /actuator/health/readiness {
+        access_log off;
+        default_type application/json;
+        return 200 '{"status":"UP"}';
+    }
+
+    location = /actuator/health/liveness {
+        access_log off;
+        default_type application/json;
+        return 200 '{"status":"UP"}';
+    }
+
     location = /actuator/info {
         access_log off;
         default_type application/json;
